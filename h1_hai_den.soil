@@ -1,0 +1,41 @@
+-- ============================================================
+-- Kich ban 2 (kiem chung H1): hai den A (id 1) va B (id 2)
+-- Ca hai cung co yeu cau; CHI den B duoc goi switchPedLight
+-- s0 --switchPedLight(aSelf = B)--> s1
+-- Chay:  reset   roi   read h1_hai_den.soil   roi   check -d
+-- ============================================================
+
+!new Snapshot('s0')
+!new Snapshot('s1')
+
+-- ---------- s0 ----------
+!new TrafficLight('A0')
+!A0.id := 1
+!A0.requested := true
+!A0.pedLight := #Red
+!insert (s0, A0) into SnapshotTrafficLight
+
+!new TrafficLight('B0')
+!B0.id := 2
+!B0.requested := true
+!B0.pedLight := #Red
+!insert (s0, B0) into SnapshotTrafficLight
+
+-- ---------- s1: A khong doi, B da chuyen xanh ----------
+!new TrafficLight('A1')
+!A1.id := 1
+!A1.requested := true
+!A1.pedLight := #Red
+!insert (s1, A1) into SnapshotTrafficLight
+
+!new TrafficLight('B1')
+!B1.id := 2
+!B1.requested := false
+!B1.pedLight := #Green
+!insert (s1, B1) into SnapshotTrafficLight
+
+-- ---------- loi goi duy nhat: switchPedLight tren den B ----------
+!new switchPedLight_TrafficLightOpC('opB')
+!opB.aSelf := B0
+!insert (s0, opB) into PredSnapshot
+!insert (s1, opB) into SuccSnapshot

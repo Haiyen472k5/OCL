@@ -1,0 +1,36 @@
+-- ============================================================
+-- Truy van kiem tra luat 3' (dem co scope) va luat 5' (becomesTrue)
+-- Chay SAU KHI da mo model TrafficLightFilmstrip_fixed.use va kich ban K3:
+--   reset
+--   open C:/TOCL/h2_h4.soil
+--   open C:/TOCL/truyvan_scope.soil
+-- Trace K3: s0 -switchPedLight-> s1 -switchCarLight-> s2 -requestPass-> s3 -switchPedLight-> s4
+-- ============================================================
+
+-- ---------- Luat 3', scope GLOBAL (toan trace), receiver = den id 1 ----------
+-- (i) So lan goi switchPedLight tren den id 1 trong toan trace (mong doi: 2)
+? switchPedLight_TrafficLightOpC.allInstances()->select(op | Snapshot.allInstances()->includes(op.succ()) and op.aSelf.id = 1)->size()
+
+-- (j) "at most 1 times globally" (mong doi: false -> phat hien dung trace co 2 lan goi)
+? switchPedLight_TrafficLightOpC.allInstances()->select(op | Snapshot.allInstances()->includes(op.succ()) and op.aSelf.id = 1)->size() <= 1
+
+-- ---------- Luat 3', scope FROM NOW (tu snapshot hien tai ve sau) ----------
+-- (k) Tai s0: "at least 2 times from now" (mong doi: true)
+? switchPedLight_TrafficLightOpC.allInstances()->select(op | s0.after()->includes(op.succ()) and op.aSelf.id = 1)->size() >= 2
+
+-- (l) Tai s3: "at least 2 times from now" (mong doi: false, chi con 1 lan goi vao s4)
+? switchPedLight_TrafficLightOpC.allInstances()->select(op | s3.after()->includes(op.succ()) and op.aSelf.id = 1)->size() >= 2
+
+-- ---------- Luat 3', scope AFTER requestPass UNTIL switchCarLight ----------
+-- (m) Cua so scope: cac snapshot sau mot lan requestPass ma chua co switchCarLight (mong doi: Set{s3, s4})
+? Snapshot.allInstances()->select(s | s.before()->exists(q | requestPass_ButtonOpC.allInstances()->exists(op | op.succ() = q) and s.before()->intersection(q.after())->excluding(q)->forAll(r | not switchCarLight_TrafficLightOpC.allInstances()->exists(op | op.succ() = r))))
+
+-- (n) "switchPedLight at most 1 times after requestPass until switchCarLight" (mong doi: true, chi 1 lan goi vao s4)
+? let W : Set(Snapshot) = Snapshot.allInstances()->select(s | s.before()->exists(q | requestPass_ButtonOpC.allInstances()->exists(op | op.succ() = q) and s.before()->intersection(q.after())->excluding(q)->forAll(r | not switchCarLight_TrafficLightOpC.allInstances()->exists(op | op.succ() = r)))) in switchPedLight_TrafficLightOpC.allInstances()->select(op | W->includes(op.succ()) and op.aSelf.id = 1)->size() <= 1
+
+-- ---------- Luat 5': becomesTrue co quy uoc snapshot dau ----------
+-- (o) becomesTrue(pedLight = #Red) tai s0 theo luat 5' (mong doi: false, vi chua co buoc chuyen nao)
+? let prevS : Snapshot = s0.pred() in (not prevS.oclIsUndefined()) and (let prev : TrafficLight = prevS.trafficLight->any(o | o.id = 1) in not (prev.pedLight = #Red)) and (s0.trafficLight->any(o | o.id = 1).pedLight = #Red)
+
+-- (p) Doi chung: becomesTrue(pedLight = #Green) tai s1 theo luat 5' (mong doi: true)
+? let prevS : Snapshot = s1.pred() in (not prevS.oclIsUndefined()) and (let prev : TrafficLight = prevS.trafficLight->any(o | o.id = 1) in not (prev.pedLight = #Green)) and (s1.trafficLight->any(o | o.id = 1).pedLight = #Green)

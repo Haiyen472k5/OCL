@@ -1,0 +1,118 @@
+-- ============================================================
+-- Kich ban 3 (kiem chung H2 va H4)
+-- Trace 4 buoc, switchPedLight duoc goi 2 LAN:
+-- s0 --switchPedLight--> s1 --switchCarLight--> s2 --requestPass--> s3 --switchPedLight--> s4
+-- Chay:  reset   roi   open C:/TOCL/h2_h4.soil
+-- (file tu chay check -d va cac truy van ? o cuoi)
+-- ============================================================
+
+!new Snapshot('s0')
+!new Snapshot('s1')
+!new Snapshot('s2')
+!new Snapshot('s3')
+!new Snapshot('s4')
+
+-- s0: co yeu cau, den di bo do
+!new TrafficLight('tl0')
+!tl0.id := 1
+!tl0.requested := true
+!tl0.pedLight := #Red
+!insert (s0, tl0) into SnapshotTrafficLight
+!new Button('btn0')
+!btn0.id := 1
+!insert (s0, btn0) into SnapshotButton
+!insert (tl0, btn0) into Controls
+
+-- s1: sau switchPedLight lan 1 -> xanh
+!new TrafficLight('tl1')
+!tl1.id := 1
+!tl1.requested := false
+!tl1.pedLight := #Green
+!insert (s1, tl1) into SnapshotTrafficLight
+!new Button('btn1')
+!btn1.id := 1
+!insert (s1, btn1) into SnapshotButton
+!insert (tl1, btn1) into Controls
+
+-- s2: sau switchCarLight -> den di bo ve do
+!new TrafficLight('tl2')
+!tl2.id := 1
+!tl2.requested := false
+!tl2.pedLight := #Red
+!insert (s2, tl2) into SnapshotTrafficLight
+!new Button('btn2')
+!btn2.id := 1
+!insert (s2, btn2) into SnapshotButton
+!insert (tl2, btn2) into Controls
+
+-- s3: sau requestPass -> co yeu cau moi
+!new TrafficLight('tl3')
+!tl3.id := 1
+!tl3.requested := true
+!tl3.pedLight := #Red
+!insert (s3, tl3) into SnapshotTrafficLight
+!new Button('btn3')
+!btn3.id := 1
+!insert (s3, btn3) into SnapshotButton
+!insert (tl3, btn3) into Controls
+
+-- s4: sau switchPedLight lan 2 -> xanh
+!new TrafficLight('tl4')
+!tl4.id := 1
+!tl4.requested := false
+!tl4.pedLight := #Green
+!insert (s4, tl4) into SnapshotTrafficLight
+!new Button('btn4')
+!btn4.id := 1
+!insert (s4, btn4) into SnapshotButton
+!insert (tl4, btn4) into Controls
+
+-- 4 loi goi operation
+!new switchPedLight_TrafficLightOpC('op1')
+!op1.aSelf := tl0
+!insert (s0, op1) into PredSnapshot
+!insert (s1, op1) into SuccSnapshot
+
+!new switchCarLight_TrafficLightOpC('op2')
+!op2.aSelf := tl1
+!insert (s1, op2) into PredSnapshot
+!insert (s2, op2) into SuccSnapshot
+
+!new requestPass_ButtonOpC('op3')
+!op3.aSelf := btn2
+!insert (s2, op3) into PredSnapshot
+!insert (s3, op3) into SuccSnapshot
+
+!new switchPedLight_TrafficLightOpC('op4')
+!op4.aSelf := tl3
+!insert (s3, op4) into PredSnapshot
+!insert (s4, op4) into SuccSnapshot
+
+-- ---------- Kiem tra trace hop le ----------
+check -d
+
+-- ================= H2: luat 3 (dem) =================
+-- (a) So lan goi switchPedLight THAT SU trong trace (mong doi: 2)
+? switchPedLight_TrafficLightOpC.allInstances()->size()
+
+-- (b) So dem theo luat 3 tai tung snapshot (mong doi: moi snapshot chi 0 hoac 1)
+? Snapshot.allInstances()->collect(s | Tuple{snapshot = s, dem = switchPedLight_TrafficLightOpC.allInstances()->select(op | op.succ() = s)->size()})
+
+-- (c) "isCalled(switchPedLight()) at least 2 times" theo luat 3 co dung o snapshot nao khong? (mong doi: false)
+? Snapshot.allInstances()->exists(s | switchPedLight_TrafficLightOpC.allInstances()->select(op | op.succ() = s)->size() >= 2)
+
+-- (d) "isCalled(switchPedLight()) at most 1 times" theo luat 3 co dung o MOI snapshot khong? (mong doi: true, du trace co 2 lan goi)
+? Snapshot.allInstances()->forAll(s | switchPedLight_TrafficLightOpC.allInstances()->select(op | op.succ() = s)->size() <= 1)
+
+-- ================= H4: luat 5 (becomesTrue) tai snapshot dau =================
+-- (e) s0 co snapshot lien truoc khong? (mong doi: undefined/null)
+? s0.pred()
+
+-- (f) previousObject cua tl0 theo luat 5
+? s0.pred().trafficLight->any(o | o.id = 1)
+
+-- (g) becomesTrue(self.pedLight = #Red) tai s0 theo luat 5: true, false hay undefined?
+? let currentObject : TrafficLight = s0.trafficLight->any(o | o.id = 1) in let previousObject : TrafficLight = s0.pred().trafficLight->any(o | o.id = 1) in not (previousObject.pedLight = #Red) and (currentObject.pedLight = #Red)
+
+-- (h) Doi chieu: becomesTrue(self.pedLight = #Green) tai s1 (mong doi: true)
+? let currentObject : TrafficLight = s1.trafficLight->any(o | o.id = 1) in let previousObject : TrafficLight = s1.pred().trafficLight->any(o | o.id = 1) in not (previousObject.pedLight = #Green) and (currentObject.pedLight = #Green)

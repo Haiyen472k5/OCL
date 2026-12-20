@@ -1,0 +1,191 @@
+-- ============================================================
+-- Filmstrip model viet tay cho TrafficLight (Dang et al., RIVF 2025)
+-- Dung de tai hien Listing 3 va kiem chung H1-H4 khi chua co plugin
+-- Ten role/operation dat theo Listing 3: snapshotTrafficLight,
+-- trafficLight, snapshotButton, button, id, succ(), pred()
+-- ============================================================
+model TrafficLightFilmstripFixed
+
+enum Color { Red, Green }
+
+-- ---------- Snapshot: moi trang thai cua he thong ----------
+class Snapshot
+operations
+  -- snapshot ke tiep (qua loi goi operation di ra khoi snapshot nay)
+  succ() : Snapshot =
+    if self.nextOp.oclIsUndefined() then null else self.nextOp.succS endif
+  -- snapshot lien truoc (qua loi goi operation di vao snapshot nay)
+  pred() : Snapshot =
+    if self.prevOp.oclIsUndefined() then null else self.prevOp.predS endif
+  -- [MOI] tap snapshot tu day ve sau (gom ca chinh no)
+  after() : Set(Snapshot) =
+    Set{self}->closure(s | s.succ())->excluding(null)
+  -- [MOI] tap snapshot tu dau trace den day (gom ca chinh no)
+  before() : Set(Snapshot) =
+    Set{self}->closure(s | s.pred())->excluding(null)
+end
+
+-- ---------- Ban sao object nghiep vu trong tung snapshot ----------
+-- id: cung id = cung mot object that o cac snapshot khac nhau
+class TrafficLight
+attributes
+  id        : Integer
+  requested : Boolean
+  pedLight  : Color
+end
+
+class Button
+attributes
+  id : Integer
+end
+
+-- ---------- Operation call (OpC): moi object = mot lan goi ----------
+abstract class OpC
+operations
+  pred() : Snapshot = self.predS   -- pre-state cua loi goi
+  succ() : Snapshot = self.succS   -- post-state cua loi goi
+end
+
+class requestPass_ButtonOpC < OpC
+attributes
+  aSelf : Button          -- receiver (ban sao o pre-state)
+end
+
+class switchPedLight_TrafficLightOpC < OpC
+attributes
+  aSelf : TrafficLight
+end
+
+class switchCarLight_TrafficLightOpC < OpC
+attributes
+  aSelf : TrafficLight
+end
+
+-- ---------- Associations ----------
+association SnapshotTrafficLight between
+  Snapshot[1] role snapshotTrafficLight
+  TrafficLight[*] role trafficLight
+end
+
+association SnapshotButton between
+  Snapshot[1] role snapshotButton
+  Button[*] role button
+end
+
+association Controls between
+  TrafficLight[1] role light
+  Button[*] role controlledButton
+end
+
+-- Moi OpC co dung 1 pre-state; moi snapshot co toi da 1 loi goi di ra
+association PredSnapshot between
+  Snapshot[1] role predS
+  OpC[0..1] role nextOp
+end
+
+-- Moi OpC co dung 1 post-state; moi snapshot co toi da 1 loi goi di vao
+association SuccSnapshot between
+  Snapshot[1] role succS
+  OpC[0..1] role prevOp
+end
+
+constraints
+
+-- ============ (A) Rang buoc cau truc cua filmstrip ============
+context Snapshot
+  inv uniqueIds:
+    self.trafficLight->isUnique(id) and self.button->isUnique(id)
+
+context Button
+  inv lightInSameSnapshot:
+    self.light.snapshotTrafficLight = self.snapshotButton
+
+-- ============ (B) Pre/post cua application model -> invariant ============
+context switchPedLight_TrafficLightOpC
+  inv spl_aSelfInPre:
+    self.pred().trafficLight->includes(self.aSelf)
+  inv spl_pre_requested:
+    self.aSelf.requested = true
+  inv spl_post_effect:
+    let after : TrafficLight =
+      self.succ().trafficLight->any(o | o.id = self.aSelf.id) in
+    after.requested = false and after.pedLight <> self.aSelf.pedLight
+
+context requestPass_ButtonOpC
+  inv rp_aSelfInPre:
+    self.pred().button->includes(self.aSelf)
+  inv rp_post_effect:
+    let after : Button =
+      self.succ().button->any(o | o.id = self.aSelf.id) in
+    after.light.requested = true
+
+context switchCarLight_TrafficLightOpC
+  inv scl_aSelfInPre:
+    self.pred().trafficLight->includes(self.aSelf)
+
+-- ============ (C) TL1-TL3: ban dich TOCL+ -> OCL (Listing 3 trong [1]) ============
+context TrafficLight
+  -- TL1: self.requested = true implies sometime isCalled(switchPedLight())
+  inv TL1:
+    self.requested = true implies (
+      let CS : Snapshot = self.snapshotTrafficLight in
+      Set{CS}->closure(s | s.succ())->excluding(null)
+        ->exists(s | switchPedLight_TrafficLightOpC.allInstances()
+                       ->exists(op | op.succ() = s)))
+
+  -- TL2: isCalled(switchPedLight()) implies becomesTrue(self.pedLight = #Green)
+  inv TL2:
+    switchPedLight_TrafficLightOpC.allInstances()
+      ->exists(op | op.succ() = self.snapshotTrafficLight)
+    implies (
+      let currentObject : TrafficLight =
+        self.snapshotTrafficLight.trafficLight->any(o | o.id = self.id) in
+      let previousObject : TrafficLight =
+        self.snapshotTrafficLight.pred().trafficLight->any(o | o.id = self.id) in
+      not (previousObject.pedLight = #Green) and (currentObject.pedLight = #Green))
+
+context Button
+  -- TL3: isCalled(requestPass()) implies becomesTrue(self.light.requested = true)
+  inv TL3:
+    requestPass_ButtonOpC.allInstances()
+      ->exists(op | op.succ() = self.snapshotButton)
+    implies (
+      let currentObject : Button =
+        self.snapshotButton.button->any(o | o.id = self.id) in
+      let previousObject : Button =
+        self.snapshotButton.pred().button->any(o | o.id = self.id) in
+      not (previousObject.light.requested = true)
+        and (currentObject.light.requested = true))
+
+-- ============ (D) LUAT DICH SUA DOI (Phan 5 cua bao cao) ============
+context TrafficLight
+  -- TL1_fix: luat 1' (rang buoc receiver: op.aSelf.id = self.id)
+  inv TL1_fix:
+    self.requested = true implies
+      self.snapshotTrafficLight.after()->exists(s |
+        switchPedLight_TrafficLightOpC.allInstances()->exists(op |
+          op.succ() = s and op.aSelf.id = self.id))
+
+  -- TL2_fix: luat 1' cho ve trai, luat 5' cho ve phai
+  inv TL2_fix:
+    switchPedLight_TrafficLightOpC.allInstances()->exists(op |
+        op.succ() = self.snapshotTrafficLight and op.aSelf.id = self.id)
+    implies (
+      let prevS : Snapshot = self.snapshotTrafficLight.pred() in
+      (not prevS.oclIsUndefined()) and
+      (let previousObject : TrafficLight =
+         prevS.trafficLight->any(o | o.id = self.id) in
+       not (previousObject.pedLight = #Green)) and
+      (self.pedLight = #Green))
+
+context Button
+  inv TL3_fix:
+    requestPass_ButtonOpC.allInstances()->exists(op |
+        op.succ() = self.snapshotButton and op.aSelf.id = self.id)
+    implies (
+      let prevS : Snapshot = self.snapshotButton.pred() in
+      (not prevS.oclIsUndefined()) and
+      (let previousObject : Button =
+         prevS.button->any(o | o.id = self.id) in
+       not (previousObject.light.requested = true)) and
+      (self.light.requested = true))

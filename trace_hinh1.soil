@@ -1,0 +1,71 @@
+-- ============================================================
+-- Kich ban 1: trace 3 buoc cua Hinh 1 trong bao cao
+-- s0 --requestPass--> s1 --switchPedLight--> s2 --requestPass--> s3
+-- Chay trong USE shell:  read trace_hinh1.soil   roi   check -d
+-- ============================================================
+
+-- ---------- 4 snapshot ----------
+!new Snapshot('s0')
+!new Snapshot('s1')
+!new Snapshot('s2')
+!new Snapshot('s3')
+
+-- ---------- s0: den chua co yeu cau, den di bo do ----------
+!new TrafficLight('tl0')
+!tl0.id := 1
+!tl0.requested := false
+!tl0.pedLight := #Red
+!insert (s0, tl0) into SnapshotTrafficLight
+!new Button('btn0')
+!btn0.id := 1
+!insert (s0, btn0) into SnapshotButton
+!insert (tl0, btn0) into Controls
+
+-- ---------- s1: sau requestPass, requested = true ----------
+!new TrafficLight('tl1')
+!tl1.id := 1
+!tl1.requested := true
+!tl1.pedLight := #Red
+!insert (s1, tl1) into SnapshotTrafficLight
+!new Button('btn1')
+!btn1.id := 1
+!insert (s1, btn1) into SnapshotButton
+!insert (tl1, btn1) into Controls
+
+-- ---------- s2: sau switchPedLight, den di bo xanh ----------
+!new TrafficLight('tl2')
+!tl2.id := 1
+!tl2.requested := false
+!tl2.pedLight := #Green
+!insert (s2, tl2) into SnapshotTrafficLight
+!new Button('btn2')
+!btn2.id := 1
+!insert (s2, btn2) into SnapshotButton
+!insert (tl2, btn2) into Controls
+
+-- ---------- s3: sau requestPass lan 2 ----------
+!new TrafficLight('tl3')
+!tl3.id := 1
+!tl3.requested := true
+!tl3.pedLight := #Green
+!insert (s3, tl3) into SnapshotTrafficLight
+!new Button('btn3')
+!btn3.id := 1
+!insert (s3, btn3) into SnapshotButton
+!insert (tl3, btn3) into Controls
+
+-- ---------- 3 loi goi operation ----------
+!new requestPass_ButtonOpC('op1')
+!op1.aSelf := btn0
+!insert (s0, op1) into PredSnapshot
+!insert (s1, op1) into SuccSnapshot
+
+!new switchPedLight_TrafficLightOpC('op2')
+!op2.aSelf := tl1
+!insert (s1, op2) into PredSnapshot
+!insert (s2, op2) into SuccSnapshot
+
+!new requestPass_ButtonOpC('op3')
+!op3.aSelf := btn2
+!insert (s2, op3) into PredSnapshot
+!insert (s3, op3) into SuccSnapshot
